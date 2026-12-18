@@ -24,10 +24,11 @@
     const STYLE_ID = 'qd-desktop-shell-style'
     const TITLEBAR_ID = 'qd-desktop-titlebar'
     const MENU_ID = 'qd-desktop-shell-menu'
-    const COVER_ID = 'qd-desktop-boot-cover'
     const THEME_CACHE_KEY = '__qd_shell_theme_cache'
     let lastTheme = ''
     let observedWrapper = null
+    let observedBody = false
+    const multiTabSyncStates = new WeakMap()
 
     try {
       const cached = localStorage.getItem(THEME_CACHE_KEY)
@@ -178,6 +179,32 @@
         #app {
           height: 100% !important;
         }
+        /* Keep scrolling functional while removing the outer page scrollbar
+           gutter from the QuantDinger layout in both light and dark themes. */
+        html,
+        body,
+        .basic-layout-wrapper,
+        .basic-layout-wrapper > .ant-layout,
+        .basic-layout-wrapper .ant-pro-basicLayout,
+        .basic-layout-wrapper .ant-layout-content,
+        .basic-layout-wrapper .ant-pro-basicLayout-content,
+        .basic-layout-wrapper .basic-route-view-shell {
+          scrollbar-width: none !important;
+          -ms-overflow-style: none !important;
+        }
+        html::-webkit-scrollbar,
+        body::-webkit-scrollbar,
+        #app::-webkit-scrollbar,
+        .basic-layout-wrapper::-webkit-scrollbar,
+        .basic-layout-wrapper > .ant-layout::-webkit-scrollbar,
+        .basic-layout-wrapper .ant-pro-basicLayout::-webkit-scrollbar,
+        .basic-layout-wrapper .ant-layout-content::-webkit-scrollbar,
+        .basic-layout-wrapper .ant-pro-basicLayout-content::-webkit-scrollbar,
+        .basic-layout-wrapper .basic-route-view-shell::-webkit-scrollbar {
+          display: none !important;
+          width: 0 !important;
+          height: 0 !important;
+        }
         .basic-layout-wrapper {
           height: calc(100vh - 32px) !important;
           min-height: 0 !important;
@@ -186,52 +213,6 @@
         }
         .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item-selected {
           box-shadow: none !important;
-        }
-        #${COVER_ID} {
-          position: fixed;
-          inset: 32px 0 0;
-          z-index: 2147483646;
-          display: grid;
-          place-items: center;
-          color: var(--qd-titlebar-fg);
-          font-family: "Segoe UI Variable", "Microsoft YaHei UI", "Segoe UI", sans-serif;
-          background: #f7f7f5;
-          opacity: 1;
-          transition: opacity .22s ease, visibility .22s ease;
-        }
-        html[data-qd-shell-theme="dark"] #${COVER_ID} {
-          background: #111418;
-        }
-        #${COVER_ID}.is-ready {
-          pointer-events: none;
-          visibility: hidden;
-          opacity: 0;
-        }
-        #${COVER_ID} .qd-boot-mark {
-          display: grid;
-          justify-items: center;
-          gap: 13px;
-          font-size: 13px;
-          font-weight: 600;
-        }
-        #${COVER_ID} svg {
-          width: 54px;
-          height: 54px;
-          border-radius: 14px;
-          filter: drop-shadow(0 12px 26px rgba(32,91,180,.18));
-        }
-        #${COVER_ID} i {
-          width: 24px;
-          height: 3px;
-          overflow: hidden;
-          border-radius: 99px;
-          background: linear-gradient(90deg, transparent, #367ee8, transparent);
-          background-size: 200% 100%;
-          animation: qd-boot-sweep .9s linear infinite;
-        }
-        @keyframes qd-boot-sweep {
-          from { background-position: 200% 0; }
-          to { background-position: -200% 0; }
         }
         #${MENU_ID} {
           position: fixed;
@@ -354,28 +335,6 @@
       document.body.appendChild(menu)
     }
 
-    function ensureBootCover() {
-      if (!document.body || document.getElementById(COVER_ID)) return
-      const cover = document.createElement('div')
-      cover.id = COVER_ID
-      cover.setAttribute('aria-hidden', 'true')
-      cover.innerHTML = `<div class="qd-boot-mark">${titlebarIcon()}<span>正在加载 QuantDinger</span><i></i></div>`
-      document.body.appendChild(cover)
-    }
-
-    function revealBootCover(force) {
-      const cover = document.getElementById(COVER_ID)
-      if (!cover || cover.classList.contains('is-ready')) return
-      const stableApp = Boolean(document.querySelector(
-        '.basic-layout-wrapper, #loginForm_username, input[autocomplete="username"]'
-      ))
-      if (!stableApp && !force) return
-      requestAnimationFrame(() => {
-        cover.classList.add('is-ready')
-        setTimeout(() => cover.remove(), 320)
-      })
-    }
-
     function openMenu(anchor) {
       const menu = document.getElementById(MENU_ID)
       if (!menu) return
@@ -430,6 +389,13 @@
     }
 
     function observeThemeSources() {
+      if (document.body && !observedBody) {
+        observedBody = true
+        new MutationObserver(reportTheme).observe(document.body, {
+          attributes: true,
+          attributeFilter: ['class']
+        })
+      }
       const wrapper = document.querySelector('.basic-layout-wrapper')
       if (wrapper && wrapper !== observedWrapper) {
         observedWrapper = wrapper
@@ -452,13 +418,41 @@
       const item = element.closest('.ant-list-item, .ant-list-item-meta')
         || element.parentElement?.parentElement
       const text = String(item?.innerText || '').trim()
-      return /多签页模式|多标签页模式|multi[\s-]?tab/i.test(text)
+      return /多页签模式|多签页模式|多标签页模式|multi[\s-]?tab/i.test(text)
     }
 
     function syncMultiTabSwitch(element, checked) {
       if (!element) return
-      element.classList.toggle('ant-switch-checked', checked)
-      element.setAttribute('aria-checked', checked ? 'true' : 'false')
+      if (element.classList.contains('ant-switch-checked') !== checked) {
+        element.classList.toggle('ant-switch-checked', checked)
+      }
+      const ariaChecked = checked ? 'true' : 'false'
+      if (element.getAttribute('aria-checked') !== ariaChecked) {
+        element.setAttribute('aria-checked', ariaChecked)
+      }
+    }
+
+    function keepMultiTabSwitchSynced(element, checked) {
+      if (!element || !element.isConnected) return
+      let state = multiTabSyncStates.get(element)
+      if (!state) {
+        state = { checked: false, observer: null }
+        state.observer = new MutationObserver(() => {
+          if (!element.isConnected) {
+            state.observer.disconnect()
+            multiTabSyncStates.delete(element)
+            return
+          }
+          syncMultiTabSwitch(element, state.checked)
+        })
+        state.observer.observe(element, {
+          attributes: true,
+          attributeFilter: ['class', 'aria-checked']
+        })
+        multiTabSyncStates.set(element, state)
+      }
+      state.checked = checked
+      syncMultiTabSwitch(element, checked)
     }
 
     function syncAllMultiTabSwitches() {
@@ -470,7 +464,7 @@
         ? Boolean(vm.settings.multiTab)
         : Boolean(vm.$store.state.app.multiTab)
       document.querySelectorAll('.ant-switch').forEach(element => {
-        if (isMultiTabSwitch(element)) syncMultiTabSwitch(element, checked)
+        if (isMultiTabSwitch(element)) keepMultiTabSwitchSynced(element, checked)
       })
     }
 
@@ -489,38 +483,52 @@
         : Boolean(vm.$store.state.app.multiTab)
       const next = !current
       vm.handleSettingChange({ type: 'multiTab', value: next })
-      syncMultiTabSwitch(target, next)
-      requestAnimationFrame(() => syncMultiTabSwitch(target, next))
-      setTimeout(() => syncMultiTabSwitch(target, next), 80)
+      keepMultiTabSwitchSynced(target, next)
+      requestAnimationFrame(() => keepMultiTabSwitchSynced(target, next))
+      setTimeout(() => keepMultiTabSwitchSynced(target, next), 80)
     }, true)
 
     function start() {
-      const coverStartedAt = performance.now()
       ensureTitlebar()
       ensureMenu()
-      ensureBootCover()
       window.scrollTo(0, 0)
       reportTheme()
       observeThemeSources()
       syncAllMultiTabSwitches()
-      revealBootCover(false)
-      new MutationObserver(() => {
-        ensureTitlebar()
-        ensureMenu()
-        ensureBootCover()
-        observeThemeSources()
-        reportTheme()
-        revealBootCover(false)
-      }).observe(document.documentElement, { childList: true })
-      setInterval(() => {
-        ensureTitlebar()
-        ensureMenu()
-        ensureBootCover()
-        observeThemeSources()
-        reportTheme()
-        syncAllMultiTabSwitches()
-        revealBootCover(performance.now() - coverStartedAt > 6000)
-      }, 500)
+      let framePending = false
+      let pendingSwitchSync = false
+      new MutationObserver(mutations => {
+        const needsShell = !document.getElementById(TITLEBAR_ID)
+          || !document.getElementById(MENU_ID)
+        const needsWrapper = !observedWrapper
+        let needsSwitchSync = false
+        if (!needsShell && !needsWrapper) {
+          search: for (const mutation of mutations) {
+            for (const node of mutation.addedNodes) {
+              if (node.nodeType !== 1) continue
+              if (node.matches?.('.ant-switch') || node.querySelector?.('.ant-switch')) {
+                needsSwitchSync = true
+                break search
+              }
+            }
+          }
+        }
+        if (!needsShell && !needsWrapper && !needsSwitchSync) return
+        pendingSwitchSync = pendingSwitchSync || needsSwitchSync
+        if (framePending) return
+        framePending = true
+        requestAnimationFrame(() => {
+          framePending = false
+          const shouldSyncSwitches = pendingSwitchSync
+            || !document.querySelector('.basic-layout-wrapper')
+          pendingSwitchSync = false
+          ensureTitlebar()
+          ensureMenu()
+          observeThemeSources()
+          reportTheme()
+          if (shouldSyncSwitches) syncAllMultiTabSwitches()
+        })
+      }).observe(document.documentElement, { childList: true, subtree: true })
     }
 
     if (document.readyState === 'loading') {

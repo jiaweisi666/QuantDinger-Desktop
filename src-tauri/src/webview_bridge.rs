@@ -169,3 +169,29 @@ pub fn install(
 ) -> Result<(), String> {
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    const REMOTE_SHELL: &str = include_str!("shell_bridge.js");
+
+    #[test]
+    fn remote_shell_never_recreates_a_dismissed_boot_cover() {
+        // Regression guard for the periodic flash caused by a timer recreating
+        // the overlay after it had been dismissed.
+        assert!(!REMOTE_SHELL.contains("qd-desktop-boot-cover"));
+        assert!(!REMOTE_SHELL.contains("ensureBootCover"));
+        assert!(!REMOTE_SHELL.contains("revealBootCover"));
+    }
+
+    #[test]
+    fn remote_shell_hides_outer_scrollbar_in_both_themes() {
+        assert!(REMOTE_SHELL.contains(".basic-route-view-shell::-webkit-scrollbar"));
+        assert!(REMOTE_SHELL.contains("scrollbar-width: none !important"));
+    }
+
+    #[test]
+    fn multi_tab_fix_matches_the_shipped_chinese_label() {
+        assert!(REMOTE_SHELL.contains("多页签模式"));
+        assert!(REMOTE_SHELL.contains("keepMultiTabSwitchSynced"));
+    }
+}

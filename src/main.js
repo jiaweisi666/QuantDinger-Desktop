@@ -17,7 +17,6 @@ const elements = {
   noticeTitle: document.querySelector('#noticeTitle'),
   noticeText: document.querySelector('#noticeText'),
   noticeOkBtn: document.querySelector('#noticeOkBtn'),
-  transitionCover: document.querySelector('#launcherTransition'),
   errorBox: document.querySelector('#errorBox'),
   signalCard: document.querySelector('.signal-card'),
   signalGlyph: document.querySelector('#signalGlyph'),
@@ -92,10 +91,8 @@ function enterQuantDinger(status) {
   if (navigating) return
   navigating = true
   elements.message.textContent = 'Web 与 API 健康，正在加载原有 QuantDinger 界面…'
-  elements.transitionCover.classList.add('is-active')
-  window.setTimeout(() => {
-    window.location.assign(status.webUrl || 'http://127.0.0.1:8888')
-  }, 280)
+  elements.applyBtn.disabled = true
+  window.location.assign(status.webUrl || 'http://127.0.0.1:8888')
 }
 
 function render(status) {
@@ -205,8 +202,14 @@ function closeSwitchMenu() {
 
 async function applyToQuantDinger() {
   closeSwitchMenu()
-  elements.applyBtn.disabled = true
   let status = latestStatus
+  // A ready status is already refreshed every second. Navigate immediately so
+  // clicking “应用” has no command round-trip or extra loading frame.
+  if (status?.ready && !status.busy) {
+    enterQuantDinger(status)
+    return
+  }
+  elements.applyBtn.disabled = true
   if (tauriInvoke) {
     try {
       status = await tauriInvoke('get_status')

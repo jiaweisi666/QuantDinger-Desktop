@@ -1,0 +1,219 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 880" role="img" aria-labelledby="title desc">
+  <title id="title">QuantDinger Desktop 架构图</title>
+  <desc id="desc">桌面应用层、Rust 服务管理层与本机 Docker Compose 量化服务栈之间的边界和调用关系。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08111f"/>
+      <stop offset="1" stop-color="#0f2132"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2e7eea"/>
+      <stop offset="1" stop-color="#36b6dd"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#32cda2"/>
+      <stop offset="1" stop-color="#2d9ed9"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#020712" flood-opacity=".36"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" fill="none" stroke="#78d9ee" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#a9d9ff" stroke-opacity=".035"/>
+    </pattern>
+    <style>
+      .title { fill:#f4f8ff; font: 720 35px "Segoe UI Variable","Microsoft YaHei UI","Segoe UI",sans-serif; letter-spacing:-.6px }
+      .subtitle { fill:#91a9c4; font: 500 15px "Segoe UI Variable","Microsoft YaHei UI","Segoe UI",sans-serif }
+      .layer { fill:#ffffff; fill-opacity:.035; stroke:#b8dcff; stroke-opacity:.15; stroke-width:1.3 }
+      .layer-title { fill:#9dc7ee; font: 700 13px "Segoe UI Variable","Microsoft YaHei UI","Segoe UI",sans-serif; letter-spacing:1.2px }
+      .card { fill:#142339; stroke:#496c96; stroke-opacity:.62; stroke-width:1.2 }
+      .card-soft { fill:#101d30; stroke:#375778; stroke-opacity:.72; stroke-width:1.1 }
+      .card-title { fill:#eff7ff; font: 650 15px "Segoe UI Variable","Microsoft YaHei UI","Segoe UI",sans-serif }
+      .card-text { fill:#9eb4cd; font: 500 12px "Segoe UI Variable","Microsoft YaHei UI","Segoe UI",sans-serif }
+      .small { fill:#829ab5; font: 500 11px "Cascadia Code",Consolas,monospace }
+      .arrow { fill:none; stroke:#78d9ee; stroke-width:1.7; marker-end:url(#arrow) }
+      .arrow-muted { fill:none; stroke:#617e9d; stroke-width:1.4; stroke-dasharray:5 5; marker-end:url(#arrow) }
+      .pill { fill:#1a3048; stroke:#4f759d; stroke-opacity:.75 }
+    </style>
+  </defs>
+
+  <rect width="1400" height="880" rx="30" fill="url(#bg)"/>
+  <rect width="1400" height="880" rx="30" fill="url(#grid)"/>
+
+  <text x="56" y="62" class="title">量化工作台 · 桌面封装架构</text>
+  <text x="57" y="90" class="subtitle">只增加桌面入口与可靠的本地生命周期管理，量化业务与持久化数据保持原样。</text>
+
+  <!-- Desktop layer -->
+  <rect x="44" y="118" width="1312" height="214" rx="22" class="layer"/>
+  <text x="68" y="148" class="layer-title">01 · 桌面应用层 / TAURI 2 + WEBVIEW2</text>
+
+  <g filter="url(#shadow)">
+    <rect x="70" y="168" width="206" height="132" rx="16" class="card"/>
+  </g>
+  <rect x="88" y="186" width="36" height="28" rx="8" fill="url(#blue)"/>
+  <circle cx="99" cy="200" r="3.5" fill="#fff"/>
+  <rect x="137" y="190" width="104" height="9" rx="4.5" fill="#d8e9fa" fill-opacity=".85"/>
+  <rect x="137" y="208" width="76" height="7" rx="3.5" fill="#7f9ab8" fill-opacity=".78"/>
+  <text x="88" y="246" class="card-title">原生窗口外壳</text>
+  <text x="88" y="269" class="card-text">自绘标题栏 · 单实例</text>
+  <text x="88" y="286" class="card-text">系统托盘 · 关闭即隐藏</text>
+
+  <path d="M289 234H321" class="arrow"/>
+
+  <g filter="url(#shadow)">
+    <rect x="334" y="168" width="226" height="132" rx="16" class="card"/>
+  </g>
+  <circle cx="371" cy="198" r="17" fill="#183653" stroke="#65d9ef" stroke-opacity=".55"/>
+  <path d="M365 198H377M372 193L377 198L372 203" fill="none" stroke="#69e5f3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="400" y="203" class="small">LOCAL LAUNCHER</text>
+  <text x="354" y="246" class="card-title">浅色桌面启动器</text>
+  <text x="354" y="269" class="card-text">状态卡片 · 启动 / 关闭 / 重启</text>
+  <text x="354" y="286" class="card-text">仅暴露固定 Rust Command</text>
+
+  <path d="M573 234H605" class="arrow"/>
+
+  <g filter="url(#shadow)">
+    <rect x="618" y="168" width="234" height="132" rx="16" class="card"/>
+  </g>
+  <circle cx="655" cy="198" r="17" fill="#183653" stroke="#65d9ef" stroke-opacity=".55"/>
+  <path d="M648 191L655 198L648 205M661 193L668 198L661 203" fill="none" stroke="#69e5f3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="684" y="203" class="small">RUST HOST</text>
+  <text x="638" y="246" class="card-title">固定命令白名单</text>
+  <text x="638" y="269" class="card-text">get / start / stop / restart / logs</text>
+  <text x="638" y="286" class="card-text">不接受任意命令或程序名</text>
+
+  <path d="M865 210H909" class="arrow"/>
+  <rect x="873" y="190" width="31" height="19" rx="9.5" class="pill"/>
+  <text x="878" y="203" fill="#83d9e9" font-family="Consolas,monospace" font-size="9">IPC</text>
+
+  <g filter="url(#shadow)">
+    <rect x="924" y="168" width="192" height="132" rx="16" class="card"/>
+  </g>
+  <rect x="943" y="187" width="25" height="25" rx="7" fill="#193754" stroke="#69d9ee" stroke-opacity=".55"/>
+  <path d="M950 205L956 197L966 190" fill="none" stroke="#6de8c2" stroke-width="2.8" stroke-linecap="round"/>
+  <text x="977" y="204" class="small">WEBVIEW2</text>
+  <text x="944" y="246" class="card-title">原有 QuantDinger 界面</text>
+  <text x="944" y="269" class="card-text">交易界面 · 路由 · 图表</text>
+  <text x="944" y="286" class="card-text">主题与页面状态原样保留</text>
+
+  <path d="M1129 234H1161" class="arrow"/>
+
+  <g filter="url(#shadow)">
+    <rect x="1174" y="168" width="154" height="132" rx="16" class="card"/>
+  </g>
+  <rect x="1193" y="187" width="28" height="25" rx="7" fill="#183653" stroke="#65d9ef" stroke-opacity=".55"/>
+  <path d="M1200 199C1204 193 1209 205 1214 198" fill="none" stroke="#6de8c2" stroke-width="2.2" stroke-linecap="round"/>
+  <text x="1229" y="204" class="small">BRIDGE</text>
+  <text x="1193" y="246" class="card-title">受限消息桥</text>
+  <text x="1193" y="269" class="card-text">来源校验</text>
+  <text x="1193" y="286" class="card-text">固定动作枚举</text>
+
+  <!-- Arrow between desktop and service -->
+  <path d="M735 331V372" class="arrow"/>
+  <rect x="751" y="337" width="137" height="25" rx="12.5" class="pill"/>
+  <text x="764" y="354" fill="#a8cfee" font-family="Segoe UI,Microsoft YaHei UI,sans-serif" font-size="11">仅本地受控调用</text>
+
+  <!-- Service management layer -->
+  <rect x="44" y="380" width="1312" height="188" rx="22" class="layer"/>
+  <text x="68" y="410" class="layer-title">02 · 服务管理层 / RUST · SERVICE MANAGER</text>
+
+  <g filter="url(#shadow)">
+    <rect x="70" y="430" width="220" height="108" rx="15" class="card-soft"/>
+  </g>
+  <text x="90" y="462" class="card-title">真实状态探测</text>
+  <text x="90" y="486" class="card-text">Docker Engine · Compose · HTTP</text>
+  <text x="90" y="506" class="card-text">每 5 秒更新托盘与界面</text>
+
+  <g filter="url(#shadow)">
+    <rect x="318" y="430" width="220" height="108" rx="15" class="card-soft"/>
+  </g>
+  <text x="338" y="462" class="card-title">操作互斥与超时</text>
+  <text x="338" y="486" class="card-text">重复点击合并为单次操作</text>
+  <text x="338" y="506" class="card-text">启动 / 停止 / 重启均设上限</text>
+
+  <g filter="url(#shadow)">
+    <rect x="566" y="430" width="220" height="108" rx="15" class="card-soft"/>
+  </g>
+  <text x="586" y="462" class="card-title">隐藏子进程执行器</text>
+  <text x="586" y="486" class="card-text">CREATE_NO_WINDOW</text>
+  <text x="586" y="506" class="card-text">捕获 stdout / stderr，不弹终端</text>
+
+  <g filter="url(#shadow)">
+    <rect x="814" y="430" width="220" height="108" rx="15" class="card-soft"/>
+  </g>
+  <text x="834" y="462" class="card-title">日志与脱敏</text>
+  <text x="834" y="486" class="card-text">桌面应用独立日志目录</text>
+  <text x="834" y="506" class="card-text">凭据与连接串自动遮盖</text>
+
+  <g filter="url(#shadow)">
+    <rect x="1062" y="430" width="266" height="108" rx="15" class="card"/>
+  </g>
+  <text x="1082" y="462" class="card-title">Docker CLI / Compose v2</text>
+  <text x="1082" y="486" class="card-text">desktop start / stop · compose up / stop / restart</text>
+  <text x="1082" y="506" class="card-text">只操作 QuantDinger 项目，不执行 down -v</text>
+
+  <path d="M737 331V372" class="arrow" opacity=".01"/>
+  <path d="M759 418V372" class="arrow-muted" style="marker-end:none"/>
+  <path d="M708 418C708 403 760 403 760 418" fill="none" stroke="#617e9d" stroke-width="1.3" stroke-dasharray="5 5"/>
+
+  <path d="M1188 538V580" class="arrow"/>
+  <rect x="1204" y="547" width="128" height="25" rx="12.5" class="pill"/>
+  <text x="1218" y="564" fill="#a8cfee" font-family="Segoe UI,Microsoft YaHei UI,sans-serif" font-size="11">Docker Desktop API</text>
+
+  <!-- Docker layer -->
+  <rect x="44" y="590" width="1312" height="248" rx="22" class="layer"/>
+  <text x="68" y="620" class="layer-title">03 · 本机运行环境 / DOCKER DESKTOP · WSL 2</text>
+
+  <g filter="url(#shadow)">
+    <rect x="70" y="642" width="280" height="164" rx="16" class="card"/>
+  </g>
+  <circle cx="104" cy="675" r="16" fill="#173956" stroke="#62d7ee" stroke-opacity=".5"/>
+  <path d="M94 678H113L110 685H98ZM97 674H116M100 670H112" fill="none" stroke="#68e4f2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="130" y="680" class="card-title">QuantDinger Compose 项目</text>
+  <text x="92" y="714" class="card-text">沿用原有 docker-compose.yml 与 .env</text>
+  <text x="92" y="735" class="card-text">不复制数据库 · 不重建镜像 · 不修改业务代码</text>
+  <rect x="92" y="755" width="212" height="27" rx="13.5" class="pill"/>
+  <text x="108" y="773" fill="#9fd7ea" font-family="Consolas,monospace" font-size="10">EXISTING LOCAL DEPLOYMENT</text>
+
+  <path d="M350 724H389" class="arrow"/>
+
+  <g filter="url(#shadow)">
+    <rect x="402" y="642" width="236" height="76" rx="14" class="card-soft"/>
+  </g>
+  <text x="422" y="671" class="card-title">入口与界面</text>
+  <text x="422" y="695" class="card-text">frontend · mobile · backend API</text>
+
+  <g filter="url(#shadow)">
+    <rect x="654" y="642" width="236" height="76" rx="14" class="card-soft"/>
+  </g>
+  <text x="674" y="671" class="card-title">数据与状态</text>
+  <text x="674" y="695" class="card-text">PostgreSQL · Redis · Redis Jobs</text>
+
+  <g filter="url(#shadow)">
+    <rect x="906" y="642" width="190" height="76" rx="14" class="card-soft"/>
+  </g>
+  <text x="926" y="671" class="card-title">事件总线</text>
+  <text x="926" y="695" class="card-text">Kafka · init · audit</text>
+
+  <g filter="url(#shadow)">
+    <rect x="402" y="730" width="694" height="76" rx="14" class="card-soft"/>
+  </g>
+  <text x="422" y="759" class="card-title">后台工作进程</text>
+  <text x="422" y="783" class="card-text">celery · beat · backtest · scheduler · strategy dispatcher / evaluator · trading worker</text>
+
+  <path d="M1112 724H1151" class="arrow"/>
+
+  <g filter="url(#shadow)">
+    <rect x="1164" y="642" width="164" height="164" rx="16" class="card"/>
+  </g>
+  <path d="M1190 678C1190 665 1204 658 1218 662C1224 651 1245 652 1251 666C1267 664 1277 674 1275 688H1188C1182 684 1184 680 1190 678Z" fill="#183753" stroke="#65d9ef" stroke-opacity=".55"/>
+  <text x="1190" y="718" class="card-title">命名数据卷</text>
+  <text x="1190" y="741" class="card-text">PostgreSQL · 后端数据</text>
+  <text x="1190" y="758" class="card-text">Redis · Celery · Kafka</text>
+  <rect x="1190" y="773" width="112" height="20" rx="10" fill="#133a34" stroke="#3bc69e" stroke-opacity=".38"/>
+  <text x="1204" y="787" fill="#78e6c1" font-family="Segoe UI,Microsoft YaHei UI,sans-serif" font-size="10">持久化保护</text>
+
+  <text x="56" y="864" class="small">默认只读本地部署  ·  不包含账号、密钥、数据库或交易数据  ·  Windows 10 / 11 x64</text>
+</svg>

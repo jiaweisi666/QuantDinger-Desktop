@@ -1,117 +1,113 @@
-# QuantDinger 桌面封装测试报告
+# QuantDinger Desktop v0.2.0 测试报告
 
-测试日期：2026-12-17（Asia/Shanghai）
+测试日期：2026-12-18
 
-## 1. 实际架构
+测试平台：Windows 11 x64、WSL 2、Docker Desktop、QuantDinger 7.0.4
+
+## 1. 架构与范围
 
 - Tauri 2.13.1、`tauri-runtime-wry` 2.14.0、WebView2。
-- Rust `1.100.1`，`x86_64-pc-windows-msvc`。
-- 本地静态启动页 + 受控 Rust Commands。
-- Docker CLI / Docker Compose 现有 `D:\Project\QuantDinger\docker-compose.yml`。
-- 单实例插件 `tauri-plugin-single-instance` 2.5.5。
-- 一体化自绘标题栏、系统托盘、后台状态轮询和 HTTP 健康探测。
-- 受限 WebView2 消息桥：远程页面只能提交标题栏、主题和退出动作，不能调用 Docker
-  Tauri Commands。
+- Rust stable MSVC，`x86_64-pc-windows-msvc`。
+- 静态本地启动器 + 5 个固定 Rust Commands。
+- 服务管理器通过隐藏的 Docker CLI 与 Compose v2 子进程管理现有 QuantDinger 部署。
+- WebView2 直接显示 QuantDinger 原 Web 界面，不复制或重写交易前端。
+- 远程页面只通过受限消息桥提交固定动作，不能调用本地 Rust Commands。
+- 桌面封装没有修改 QuantDinger 后端、交易逻辑、Compose 文件或数据库结构。
 
-桌面应用与原 QuantDinger 保持独立。没有修改 QuantDinger Compose、后端或 Vue 前端。
+## 2. 发布资产
 
-## 2. 实际交付物
-
-| 交付物 | 路径 | 大小 |
-|---|---|---:|
-| 独立 EXE 交付副本 | `D:\Project\QuantDingerDesktop\dist\QuantDinger.exe` | 11,389,440 字节 |
-| x64 NSIS 安装包 | `D:\Project\QuantDingerDesktop\dist\QuantDinger_0.1.0_x64-setup.exe` | 2,506,520 字节 |
-| 安装后的程序 | `%LOCALAPPDATA%\QuantDinger\quantdinger-desktop.exe` | 11,389,440 字节 |
-| 桌面快捷方式 | `%USERPROFILE%\Desktop\QuantDinger.lnk` | 指向安装后的程序 |
-| 开始菜单快捷方式 | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\QuantDinger.lnk` | 指向安装后的程序 |
-
-源构建输出：
-
-- `D:\Project\QuantDingerDesktop\src-tauri\target\release\quantdinger-desktop.exe`
-- `D:\Project\QuantDingerDesktop\src-tauri\target\release\bundle\nsis\QuantDinger_0.1.0_x64-setup.exe`
-
-`dist` 副本与对应构建输出 SHA-256 一致。安装器会在安装时修改二进制中的打包类型元数据，
-因此安装后的文件哈希与独立 EXE 哈希不同是预期行为。
-
-## 3. 自动化测试
-
-Rust 单元测试：3 passed，0 failed。
-
-真实 Docker 集成测试：
-
-| 测试 | 结果 |
+| 交付物 | 位置 |
 |---|---|
-| `stop_preserves_another_project_then_start_recovers` | 通过 |
-| `stop_without_other_containers_stops_docker_gracefully` | 通过 |
+| 独立 EXE | `dist/QuantDinger.exe` |
+| 当前用户 NSIS 安装包 | `dist/QuantDinger_0.2.0_x64-setup.exe` |
+| 校验文件 | `dist/SHA256SUMS.txt` |
+| 安装后的程序 | `%LOCALAPPDATA%\QuantDinger\quantdinger-desktop.exe` |
+| 桌面快捷方式 | `%USERPROFILE%\Desktop\QuantDinger.lnk` |
+| 开始菜单快捷方式 | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\QuantDinger.lnk` |
 
-第二个测试存在时，独立 `qd-desktop-sentinel` 容器保持运行，Docker Desktop 未被关闭；
-QuantDinger 停止后可重新启动并恢复 15/15 healthy。Sentinel 随后已正常停止并自动移除。
-无其他容器时，应用正常停止 Compose 与 Docker Desktop，不使用强制结束参数。
+安装器使用当前用户模式，不需要管理员权限。安装器会在打包后的程序内写入安装类型元数据，
+因此安装目录中的可执行文件哈希与便携 EXE 不完全相同属于预期行为。
 
-## 4. 实机功能测试
+## 3. 自动化回归
 
-| 用户场景 | 结果 |
+### Rust 单元与回归测试
+
+执行：
+
+```powershell
+cargo test --manifest-path .\src-tauri\Cargo.toml --lib
+```
+
+结果：**7 passed，0 failed**。覆盖：
+
+- Compose JSON 多种输出格式解析。
+- PostgreSQL 连接串与密码类日志脱敏。
+- `QUANTDINGER_INSTALL_DIR` 项目目录覆盖与默认值解析。
+- 远程外壳不会重建已关闭的加载遮罩，防止定时闪屏回归。
+- 浅色与深色主题均隐藏外层滚动条槽位。
+- 多页签修复匹配 QuantDinger 实际中文标签“多页签模式”。
+
+### 真实 Docker 集成测试
+
+以下行为已在原有封装测试中通过，v0.2.0 未改变服务管理核心逻辑：
+
+| 场景 | 结果 |
 |---|---|
-| Docker Desktop 完全停止时打开桌面应用 | 启动页正确显示停止状态 |
-| 点击“启动服务”自动启动 Docker Engine | 通过 |
-| 自动执行现有 Compose 启动，不拉取/重建镜像 | 通过 |
-| 等待全部常驻服务、Web、API 就绪 | 通过 |
-| WebView2 自动进入 `http://127.0.0.1:8888` | 通过 |
-| Docker Desktop 已运行时直接打开应用 | 通过 |
-| QuantDinger 已运行时直接进入原系统 | 通过 |
-| 重复启动应用或再次点击桌面快捷方式 | 单实例，只保留一个窗口/进程 |
-| 通过原 QuantDinger 登录页登录 | 通过 |
-| 原 Portfolio、Backtest、侧栏和 Hash 路由 | 通过 |
-| 市场行情组件加载 | 通过 |
-| 关闭窗口 X / Alt+F4 后隐藏到托盘 | 通过，服务继续运行 |
-| 从桌面快捷方式重新打开 | 恢复已有窗口 |
-| 应用进程数 | 单实例 1 个 |
-| 终端或 Docker Dashboard 可见窗口 | 未发现 |
-| “开关 / 应用”位于标题栏 QuantDinger 标题右侧 | 通过 |
-| 启动器浅色整体风格 | 通过 |
-| QuantDinger 浅色/深色主题整窗同步 | 通过 |
-| 服务未启动时点击“应用”弹出“请先启动服务” | 通过 |
-| 服务已运行时远程点击“开关”停留启动器 | 通过 |
-| 启动器点击“应用”返回 QuantDinger | 通过 |
-| 远程“开关”右键三项菜单 | 通过 |
-| “查看运行状态” | 通过 |
-| 多页签模式关闭后重新开启 | 通过，页签栏和开关状态一致 |
-| 标题栏三个窗口控制按钮的统一矢量对齐 | 通过 |
-| 去掉选中导航项左侧强调线 | 通过 |
-| 启动器到 QuantDinger 的同主题过渡与加载遮罩 | 通过 |
+| 有其他项目容器运行时，只停止 QuantDinger，Docker Desktop 保留 | 通过 |
+| 没有其他容器时，正常停止 Compose 与 Docker Desktop | 通过 |
+| 停止后不删除命名卷，重新启动恢复 15/15 常驻服务健康 | 通过 |
 
-登录状态由 WebView2 持久化保存；重新打开已安装应用后直接进入原系统。
+## 4. v0.2.0 实机验证
 
-## 5. Docker 与数据保护
+### 启动、退出与数据保护
 
-- QuantDinger 15 个常驻服务全部 healthy。
-- PostgreSQL 正常，应用正常启动后 schema 自动迁移至 121 张 public 表。
-- 原有 5 个命名卷全部存在：
-  `quantdinger_postgres_data`、`quantdinger_backend_data`、
-  `quantdinger_backend_logs`、`quantdinger_celery_redis_data`、
-  `quantdinger_kafka_data`。
-- 初始备份仍存在：`D:\Project\QuantDinger\backups\quantdinger-initial-20261119-010558.dump`。
-- Docker 镜像、容器与卷仍位于 D 盘的 Docker Desktop WSL 数据磁盘。
+| 场景 | 结果 |
+|---|---|
+| Docker Desktop 完全停止时打开桌面应用 | 启动器正确呈现 Docker 与 Engine 未运行 |
+| 点击“启动服务” | 后台启动 Docker Desktop，未出现终端窗口 |
+| 等待 Engine 并运行现有 Compose | 使用 `up -d --pull never`，未拉取、未重建镜像 |
+| 核心服务健康 | 15/15 个常驻服务 healthy，3 个一次性任务退出码为 0 |
+| Web 与 API | `http://127.0.0.1:8888` 与 `http://127.0.0.1:5000/api/health` 正常 |
+| QuantDinger 已运行时重新打开应用 | 直接进入原系统，不重复启动 Compose |
+| 关闭窗口 X | 隐藏到托盘，服务继续运行 |
+| 单实例 | 重复启动只恢复已有窗口 |
+| 命名卷 | 原有 5 个命名卷保持不变，未执行任何删除卷命令 |
 
-## 6. 兼容性处理
+### v0.2.0 界面与交互修复
+
+| 检查项 | 结果 |
+|---|---|
+| 应用页面长时间停留 | 不再周期性出现“正在加载 QuantDinger”遮罩，无反复闪烁 |
+| 浅色主题右侧边缘 | 外层滚动条槽位消失，页面铺满窗口宽度 |
+| 深色主题右侧边缘 | 外层滚动条槽位消失，不再出现浅色竖向残留区 |
+| 启动器返回 QuantDinger | 不再出现“自制进入页 → 原加载页 → 自制加载遮罩”多段画面 |
+| 已就绪状态点击“应用” | 使用最近一次真实健康状态立即导航，无额外命令往返延迟 |
+| 多页签模式关闭 | 页签栏消失，开关为关闭外观 |
+| 多页签模式重新开启 | 页签栏恢复，开关立即并持续保持开启外观 |
+| 标题栏主题同步 | 深色页面标题栏为深色，浅色页面标题栏为浅色 |
+| 托盘单击恢复窗口 | 一次点击即可显示，不需要点击两次 |
+| 托盘右键菜单 | 仅“关闭”与“退出”，行为与菜单语义一致 |
+
+多页签模式的修复通过真实 WebView2 页面验证：
+
+- 关闭后 DOM 状态为 `class="ant-switch ant-switch-small"`、`aria-checked="false"`，页签栏不存在。
+- 重新开启后立即为 `ant-switch-checked`、`aria-checked="true"`。
+- 等待 Vue 页面完成后续重绘后仍保持开启，背景色与页签栏状态一致。
+
+## 5. 兼容性与安全边界
 
 - Docker Desktop CLI 支持 `start --detach`、`stop --timeout`、`status`。
-- 为消除 Dashboard 闪现，本机 Docker Desktop 官方设置已设为
-  `openUiOnStartupDisabled=true`，原设置备份位于
-  `D:\Project\QuantDingerDesktop\.cache\docker-settings-before-dashboard-suppression.json`。
-- 应用额外启动 30 秒窗口监视线程，每 50 ms 隐藏属于 Docker Desktop 的 Dashboard
-  窗口，不结束 Docker 进程。
-- 应用日志位于 `%LOCALAPPDATA%\com.quantdinger.desktop\logs`。只读状态探测已静音，
-  大于 1 MiB 时自动轮转。
+- Docker Dashboard 启动闪现由无强杀窗口隐藏线程和 Docker 官方启动设置共同处理。
+- 远程 QuantDinger 页面不具备 Tauri Command 权限。
+- WebView2 消息桥校验来源地址与动作枚举；未知动作只记录警告并忽略。
+- 应用日志位于 `%LOCALAPPDATA%\com.quantdinger.desktop\logs`，超过 1 MiB 自动轮转。
+- 只读状态探测不产生高频命令日志。
+- 仓库与发布资产不包含 `.env`、数据库、账号、密码、API Key、命名卷、用户日志或本机截图中的个人信息。
 
-## 7. 尚未解决或需注意
+## 6. 注意事项
 
-- 安装包和 EXE 未使用商业 Authenticode 证书签名，SmartScreen 可能显示未知发布者提示。
-- 原 QuantDinger 的外部行情源仍受本机网络地域限制；Binance 公共接口此前返回 451、
-  Bybit 返回 403。WebView2 支持前端标准 WebSocket，但本次没有绕过这些外部限制。
-- 未执行真实交易、下单或回测任务，避免改动业务数据；已验证登录、主界面、行情组件、
-  路由与回测页可以正常交互。
-- Pyodide Web Worker 和系统剪贴板的源码兼容性已审计，未进行大规模代码执行或图片复制
-  压力测试。
-- C 盘仅保留当前用户安装的小型桌面程序及标准应用日志/WebView2 用户数据；源码、下载、
-  构建缓存、Docker 数据和 QuantDinger 数据均优先位于 D 盘。
+- 安装包与 EXE 未使用商业 Authenticode 证书签名，SmartScreen 可能显示未知发布者提示。
+- QuantDinger 外部行情源的可达性取决于本机网络与数据源地区策略，桌面封装不会绕过限制。
+- 未执行真实交易、下单或实盘操作；测试只使用模拟环境与原系统的研究界面。
+- QuantDinger 升级后若 Compose 服务列表或前端标签发生变化，应重新运行本报告的回归项。
+- 当前用户安装目录、WebView2 用户数据与标准应用日志可能位于系统用户目录；源码、构建缓存、Docker 镜像、容器与持久化卷可继续放在开发者指定的数据盘。

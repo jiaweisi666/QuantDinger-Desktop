@@ -592,64 +592,9 @@ h1 {
   background: #3278e8;
 }
 
-.transition-cover {
-  position: fixed;
-  inset: 32px 0 0;
-  z-index: 1100;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  visibility: hidden;
-  opacity: 0;
-  background: #f7f7f5;
-  transition: opacity 180ms ease, visibility 180ms ease;
-}
-
-.transition-cover.is-active {
-  pointer-events: auto;
-  visibility: visible;
-  opacity: 1;
-}
-
-.transition-mark {
-  display: grid;
-  justify-items: center;
-  gap: 13px;
-  color: #37465e;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.transition-mark svg {
-  width: 54px;
-  height: 54px;
-  border-radius: 14px;
-  box-shadow: 0 14px 34px rgba(43, 105, 205, 0.17);
-}
-
-.transition-mark i {
-  width: 24px;
-  height: 3px;
-  overflow: hidden;
-  border-radius: 99px;
-  background: linear-gradient(90deg, transparent, #367ee8, transparent);
-  background-size: 200% 100%;
-  animation: loading-sweep 900ms linear infinite;
-}
-
 @keyframes orbit {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes loading-sweep {
-  from {
-    background-position: 200% 0;
-  }
-
-  to {
-    background-position: -200% 0;
   }
 }
 

@@ -19,7 +19,7 @@ use tokio::{
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const PROJECT_DIR: &str = r"D:\Project\QuantDinger";
+const DEFAULT_PROJECT_DIR: &str = r"D:\Project\QuantDinger";
 const COMPOSE_FILE: &str = "docker-compose.yml";
 const WEB_URL: &str = "http://127.0.0.1:8888";
 
@@ -111,7 +111,8 @@ pub struct ServiceManager {
 impl ServiceManager {
     pub fn new(logs_dir: PathBuf) -> Result<Self, String> {
         let logger = AppLogger::new(logs_dir)?;
-        let project_dir = PathBuf::from(PROJECT_DIR);
+        let project_dir =
+            select_project_dir(std::env::var_os("QUANTDINGER_INSTALL_DIR").map(PathBuf::from));
         if !project_dir.is_dir() {
             return Err(format!(
                 "未找到 QuantDinger 项目目录：{}",
@@ -931,6 +932,12 @@ fn find_docker_cli() -> Option<PathBuf> {
     candidates.into_iter().find(|path| path.is_file())
 }
 
+fn select_project_dir(override_dir: Option<PathBuf>) -> PathBuf {
+    override_dir
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_PROJECT_DIR))
+}
+
 fn find_docker_desktop() -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
@@ -1199,5 +1206,16 @@ mod tests {
         assert!(!clean.contains("super-secret"));
         assert!(!clean.contains("abc123"));
         assert!(clean.contains("<redacted>"));
+    }
+
+    #[test]
+    fn project_directory_can_be_overridden_for_other_deployments() {
+        let custom = PathBuf::from(r"C:\work\my-quantdinger");
+        assert_eq!(select_project_dir(Some(custom.clone())), custom);
+        assert_eq!(select_project_dir(None), PathBuf::from(DEFAULT_PROJECT_DIR));
+        assert_eq!(
+            select_project_dir(Some(PathBuf::new())),
+            PathBuf::from(DEFAULT_PROJECT_DIR)
+        );
     }
 }
