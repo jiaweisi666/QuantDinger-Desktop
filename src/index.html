@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>QuantDinger</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header id="desktopTitlebar" class="desktop-titlebar">
+      <div class="titlebar-brand" aria-label="QuantDinger">
+        <svg class="titlebar-app-icon" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="17" fill="#17233b" />
+          <path d="M15 42L25 31L33 37L48 20" fill="none" stroke="#4eddf4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="48" cy="20" r="5" fill="#69efc0" />
+          <path d="M31 45C36 50 47 50 52 43" fill="none" stroke="#f2f6ff" stroke-width="5" stroke-linecap="round" />
+        </svg>
+        <span>QuantDinger</span>
+      </div>
+      <div class="titlebar-menus" aria-label="QuantDinger 桌面控制">
+        <button id="switchMenuBtn" class="titlebar-menu-button" type="button" title="桌面启动器">开关</button>
+        <button id="applyBtn" class="titlebar-menu-button" type="button" title="进入 QuantDinger">应用</button>
+      </div>
+      <div class="titlebar-spacer" aria-hidden="true"></div>
+      <div class="titlebar-controls">
+        <button class="titlebar-control" type="button" data-window-action="minimize" aria-label="最小化">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
+        </button>
+        <button class="titlebar-control" type="button" data-window-action="maximize" aria-label="最大化">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx=".5" /></svg>
+        </button>
+        <button class="titlebar-control titlebar-close" type="button" data-window-action="window_close" aria-label="关闭">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg>
+        </button>
+      </div>
+    </header>
+    <main class="shell">
+      <header class="brand-row">
+        <div class="brand-left">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 64 64" role="img">
+                <defs>
+                  <linearGradient id="brandGradient" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#52d9f5" />
+                    <stop offset="1" stop-color="#3274f6" />
+                  </linearGradient>
+                </defs>
+                <rect width="64" height="64" rx="17" fill="#17233b" />
+                <path d="M15 42L25 31L33 37L48 20" fill="none" stroke="url(#brandGradient)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="48" cy="20" r="5" fill="#69efc0" />
+                <path d="M31 45C36 50 47 50 52 43" fill="none" stroke="#f2f6ff" stroke-width="4" stroke-linecap="round" />
+              </svg>
+            </div>
+            <div>
+              <p class="eyebrow">LOCAL QUANT WORKSPACE</p>
+              <h1>QuantDinger</h1>
+            </div>
+          </div>
+        </div>
+        <div class="tray-hint">
+          <span class="hint-dot"></span>
+          关闭窗口后仍在托盘运行
+        </div>
+      </header>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="section-kicker">桌面启动器</p>
+          <h2 id="headline">正在检查本地服务</h2>
+          <p id="message" class="hero-message">读取 Docker Desktop 与 QuantDinger 的实际运行状态…</p>
+          <div class="actions">
+            <button id="startBtn" class="button primary" type="button">
+              <span class="button-icon">▶</span>
+              启动服务
+            </button>
+            <button id="stopBtn" class="button secondary" type="button">关闭服务</button>
+            <button id="restartBtn" class="button secondary" type="button">重启服务</button>
+            <button id="logsBtn" class="button ghost" type="button">打开日志目录</button>
+          </div>
+          <div id="errorBox" class="error-box" role="alert" hidden></div>
+        </div>
+
+        <div class="signal-card" aria-label="本地服务状态">
+          <div class="signal-orbit orbit-one"></div>
+          <div class="signal-orbit orbit-two"></div>
+          <div id="signalCore" class="signal-core">
+            <span id="signalGlyph">QD</span>
+          </div>
+          <p id="signalLabel">连接本地环境</p>
+        </div>
+      </section>
+
+      <section class="status-grid" aria-label="服务组件状态">
+        <article class="status-card" data-key="docker">
+          <div class="card-top">
+            <span class="card-index">01</span>
+            <span class="status-pill" data-role="pill">检测中</span>
+          </div>
+          <h3>Docker Desktop</h3>
+          <p data-role="detail">等待状态</p>
+        </article>
+        <article class="status-card" data-key="engine">
+          <div class="card-top">
+            <span class="card-index">02</span>
+            <span class="status-pill" data-role="pill">检测中</span>
+          </div>
+          <h3>Docker Engine</h3>
+          <p data-role="detail">等待状态</p>
+        </article>
+        <article class="status-card" data-key="compose">
+          <div class="card-top">
+            <span class="card-index">03</span>
+            <span class="status-pill" data-role="pill">检测中</span>
+          </div>
+          <h3>QuantDinger 服务</h3>
+          <p data-role="detail">等待状态</p>
+        </article>
+        <article class="status-card" data-key="web">
+          <div class="card-top">
+            <span class="card-index">04</span>
+            <span class="status-pill" data-role="pill">检测中</span>
+          </div>
+          <h3>Web 与 API</h3>
+          <p data-role="detail">等待状态</p>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <div>
+          <span class="footer-label">项目目录</span>
+          <code id="projectPath">D:\Project\QuantDinger</code>
+        </div>
+        <div>
+          <span class="footer-label">本地入口</span>
+          <code>http://127.0.0.1:8888</code>
+        </div>
+        <div class="live-clock">
+          <span class="clock-dot"></span>
+          <span id="updatedAt">尚未更新</span>
+        </div>
+      </footer>
+    </main>
+    <div id="switchContextMenu" class="context-menu" role="menu" hidden>
+      <button type="button" role="menuitem" data-action="status">查看运行状态</button>
+      <button type="button" role="menuitem" data-action="exit_keep">退出应用（服务继续运行）</button>
+      <button type="button" role="menuitem" data-action="exit_stop">关闭服务并退出应用</button>
+    </div>
+    <div id="launcherNotice" class="notice-backdrop" hidden>
+      <section class="notice-card" role="alertdialog" aria-modal="true" aria-labelledby="noticeTitle">
+        <div class="notice-icon" aria-hidden="true">i</div>
+        <div>
+          <h2 id="noticeTitle">请先启动服务</h2>
+          <p id="noticeText">QuantDinger 尚未运行，请先点击“启动服务”。</p>
+        </div>
+        <button id="noticeOkBtn" class="notice-ok" type="button">知道了</button>
+      </section>
+    </div>
+    <div id="launcherTransition" class="transition-cover" aria-hidden="true">
+      <div class="transition-mark">
+        <svg viewBox="0 0 64 64">
+          <rect width="64" height="64" rx="17" fill="#17233b" />
+          <path d="M15 42L25 31L33 37L48 20" fill="none" stroke="#4eddf4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="48" cy="20" r="5" fill="#69efc0" />
+          <path d="M31 45C36 50 47 50 52 43" fill="none" stroke="#f2f6ff" stroke-width="5" stroke-linecap="round" />
+        </svg>
+        <span>正在进入 QuantDinger</span>
+        <i></i>
+      </div>
+    </div>
+    <script src="./main.js" defer></script>
+  </body>
+</html>
+

@@ -1,0 +1,10 @@
+.cache/
+.research/
+node_modules/
+src-tauri/gen/
+src-tauri/target/
+*.log
+dist/*.exe
+dist/*.msi
+
+

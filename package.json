@@ -1,0 +1,16 @@
+{
+  "name": "quantdinger-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Windows desktop wrapper for the locally deployed QuantDinger service",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:nsis": "tauri build --bundles nsis"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}
+

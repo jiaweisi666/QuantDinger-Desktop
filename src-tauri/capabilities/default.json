@@ -1,0 +1,7 @@
+{
+  "identifier": "main-local-capability",
+  "description": "Allows only the bundled local launcher page to call its explicitly registered Rust commands. Remote QuantDinger pages are deliberately not listed.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
+
