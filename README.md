@@ -5,7 +5,7 @@
 [![Rust](https://img.shields.io/badge/Rust-stable-B65B35?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![WebView2](https://img.shields.io/badge/WebView2-Evergreen-4A9E58?logo=microsoftedge&logoColor=white)](#)
 [![License](https://img.shields.io/badge/License-MIT-2EA44F)](LICENSE)
-[![Version](https://img.shields.io/badge/Release-v0.2.0-6F42C1)](../../releases/latest)
+[![Version](https://img.shields.io/badge/Release-v0.3.0-6F42C1)](../../releases/latest)
 
 # QuantDinger Desktop
 
@@ -52,8 +52,10 @@ QuantDinger Desktop 把这些步骤收进一个窗口：
 - **窗口关闭不等于停服**：点击右上角关闭按钮默认隐藏到托盘，量化服务继续运行。
 - **单实例**：重复双击图标只恢复已有窗口，不会产生多个桌面进程。
 - **主题同步**：标题栏跟随 QuantDinger 的浅色/深色主题，启动器保持浅色。
+- **桌面布局兼容**：锁定外层错误滚动，避免粘贴长策略后顶部被半遮挡；抽屉与错误提示统一避开 32px 标题栏。
+- **回测历史清理**：最近回测记录支持单条删除，带二次确认；固定事务同步清理成交、权益曲线与 AI 复盘。
 - **数据零搬迁**：继续使用原来的 Docker Compose、容器、网络、镜像与命名卷。
-- **受限桥接**：远程 QuantDinger 网页不能调用本机 Tauri Commands，只能提交严格枚举的标题栏与退出动作。
+- **受限桥接**：远程 QuantDinger 网页不能调用本机 Tauri Commands，只能提交严格枚举的标题栏、退出与单条回测清理动作。
 
 ## 系统架构
 
@@ -66,12 +68,13 @@ QuantDinger Desktop 把这些步骤收进一个窗口：
 - **Tauri 2 / Wry** 创建单实例原生窗口、系统托盘和自绘标题栏。
 - **本地启动器** 是随应用打包的静态页面，负责人性化状态展示与启动、关闭、重启、日志入口。
 - **WebView2** 直接加载本机 QuantDinger Web 页面，保留浏览器路由、LocalStorage、Canvas、WebSocket、Pyodide Worker 等能力。
-- **受限消息桥** 只接受来源校验通过的主题、标题栏、启动器、状态与退出动作，不接受任意命令或脚本。
+- **受限消息桥** 只接受来源校验通过的主题、标题栏、启动器、状态、退出与单条回测清理动作，不接受任意命令、SQL 或脚本。
 
 ### 2. Rust 服务管理层
 
 - `service.rs` 负责真实状态探测、Compose 项目定位、Docker Desktop 启停、HTTP 健康检查、超时、互斥与日志脱敏。
 - 桌面启动器只允许调用 5 个固定 Rust Commands：查询状态、启动服务、关闭服务、重启服务、打开日志目录。
+- 回测历史清理只接受 QuantDinger 本机页面提交的正整数记录编号，不接收表名或 SQL；事务只删除当前管理员的一条 `qd_backtest_runs` 及其子表数据。
 - Docker 与 Compose 全部作为隐藏子进程运行，标准输出和错误输出被捕获，不通过强杀 Docker 进程来隐藏窗口。
 - 应用日志写入独立的桌面应用数据目录，超过阈值自动轮转，并遮盖常见密码、Token 与数据库连接串。
 
@@ -103,6 +106,7 @@ QuantDinger Desktop 把这些步骤收进一个窗口：
 - 默认只适合模拟交易、策略研究与回测场景。
 - 不把 Docker 管理权限暴露给远程网页。
 - 不向网页开放任意本机命令执行能力。
+- 回测记录删除必须在界面二次确认；若失败或超时不会显示成功，也不会扩大到其他记录。
 - 不打包或上传数据库、账号、密码、API Key、日志、`.env` 或命名卷。
 - 不修改 QuantDinger 后端、交易逻辑或数据库结构。
 - 发布仓库不包含本机路径、用户名、凭据或运行数据。
@@ -123,7 +127,7 @@ QuantDinger Desktop 把这些步骤收进一个窗口：
 
 1. 按照 [QuantDinger 官方仓库](https://github.com/OpenByteInc/QuantDinger) 与官方 Windows 文档部署一次原项目，确认 Compose 服务已能正常运行。
 2. 打开本仓库的 [Releases](../../releases/latest) 页面。
-3. 下载并运行 `QuantDinger_0.2.0_x64-setup.exe`。安装器是当前用户模式，并会创建桌面与开始菜单快捷方式。
+3. 下载并运行 `QuantDinger_0.3.0_x64-setup.exe`。安装器是当前用户模式，并会创建桌面与开始菜单快捷方式。
 4. 如果 QuantDinger Compose 项目不在默认位置，在启动应用前把环境变量 `QUANTDINGER_INSTALL_DIR` 指向包含 `docker-compose.yml` 的目录：
 
 ```powershell
@@ -228,7 +232,7 @@ QuantDinger-Desktop/
 │  ├─ src/
 │  │  ├─ service.rs                  # Docker / Compose 生命周期与健康检查
 │  │  ├─ webview_bridge.rs           # WebView2 注入与消息白名单
-│  │  ├─ shell_bridge.js             # 远程页面的标题栏、主题、多页签兼容增强
+│  │  ├─ shell_bridge.js             # 标题栏、抽屉/提示避让、回测历史清理等兼容增强
 │  │  ├─ windows_support.rs          # 原生状态对话框与 Dashboard 隐藏
 │  │  └─ lib.rs                      # Tauri Commands、窗口、托盘、单实例
 │  ├─ tests/service_integration.rs   # 显式运行的真实 Docker 集成测试
@@ -254,14 +258,20 @@ QuantDinger-Desktop/
 | 应用页持续稳定性 | 通过，复测期间不再周期性出现加载遮罩或闪屏 |
 | 浅色与深色主题同步 | 通过，标题栏与页面主题一致，文字可读 |
 | 右侧外层滚动条槽位 | 通过，浅色与深色主题下均不再出现残留边栏 |
+| 策略页粘贴长代码后强制滚出外层 | 通过，外层 `scrollY` 始终为 0，顶部不再半遮挡 |
+| 策略编辑器右侧竖线 | 通过，1px 灰色边框已移除，编辑区与页面右侧颜色连续 |
+| 版本历史与最近回测抽屉 | 通过，抽屉从标题栏下方开始，标题与关闭按钮完整可见 |
+| 错误提示层 | 通过，从 `top: 16px` 下移到 `48px`，不再被标题栏遮挡 |
 | 启动器到 QuantDinger 的切换 | 通过，不再依次出现自制过渡页、原加载页、自制遮罩三帧 |
 | 多页签模式关闭后重新开启 | 通过，页签栏与实际开关外观保持同步 |
+| 最近回测记录单条删除 | 通过，每条记录显示独立叉号与风险确认弹窗 |
+| 回测删除事务范围 | 通过，仅删除确认的记录及成交、权益曲线、AI 复盘，其他记录和策略源码不受影响 |
 | 托盘左键单击 | 通过，一次点击恢复窗口 |
 | 窗口关闭与托盘退出语义 | 通过，关闭窗口不停止服务 |
 | Docker 管理命令隐藏执行 | 通过，不出现 CMD、PowerShell 或 Windows Terminal 窗口 |
 | 其他 Compose 项目保护 | 通过，存在其他运行容器时保留 Docker Desktop |
 | 命名卷与数据保护 | 通过，只使用 `stop`，不删除容器数据与命名卷 |
-| Rust 单元与回归测试 | 通过，包含 Composable 解析、日志脱敏、主题样式与多页签回归 |
+| Rust 单元与回归测试 | 通过，包含 Compose 解析、日志脱敏、主题样式、多页签、布局避让与回测删除事务回归 |
 
 测试报告见 [DESKTOP_APP_TEST_REPORT.md](DESKTOP_APP_TEST_REPORT.md)。
 

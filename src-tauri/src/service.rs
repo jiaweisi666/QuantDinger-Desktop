@@ -405,6 +405,137 @@ impl ServiceManager {
         }
         Ok(())
     }
+
+    /// Deletes exactly one backtest history record owned by the configured
+    /// local administrator. The child rows and AI reviews are removed in the
+    /// same fixed PostgreSQL transaction; no strategy source or other run is
+    /// touched.
+    pub async fn delete_backtest_run(&self, run_id: i64) -> Result<bool, String> {
+        let run_id = validate_backtest_run_id(run_id)?;
+        let admin_user = validate_env_identifier(
+            &project_env_value(&self.project_dir, "ADMIN_USER")
+                .unwrap_or_else(|| "quantdinger".to_string()),
+            "ADMIN_USER",
+        )?;
+        let db_user = validate_env_identifier(
+            &project_env_value(&self.project_dir, "POSTGRES_USER")
+                .unwrap_or_else(|| "quantdinger".to_string()),
+            "POSTGRES_USER",
+        )?;
+        let db_name = validate_env_identifier(
+            &project_env_value(&self.project_dir, "POSTGRES_DB")
+                .unwrap_or_else(|| "quantdinger".to_string()),
+            "POSTGRES_DB",
+        )?;
+        let sql = build_delete_backtest_sql(run_id, &admin_user)?;
+        let args = [
+            "exec",
+            "quantdinger-db",
+            "psql",
+            "-U",
+            db_user.as_str(),
+            "-d",
+            db_name.as_str(),
+            "-X",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-qAt",
+            "-c",
+            sql.as_str(),
+        ];
+        let result = self.docker_command(&args, 30).await?;
+        if !result.success {
+            return Err(command_failure("删除回测记录", &result));
+        }
+        let deleted = result
+            .stdout
+            .lines()
+            .rev()
+            .find_map(|line| line.trim().parse::<i64>().ok())
+            .unwrap_or(0);
+        if deleted > 1 {
+            return Err(format!(
+                "删除回测记录返回异常计数 {deleted}，为避免扩大影响已停止后续处理"
+            ));
+        }
+        let deleted = deleted == 1;
+        self.logger.write(
+            "INFO",
+            &format!("回测记录删除事务完成：run_id={run_id}, deleted={deleted}"),
+        );
+        Ok(deleted)
+    }
+}
+
+fn project_env_value(project_dir: &Path, key: &str) -> Option<String> {
+    let contents = fs::read_to_string(project_dir.join(".env")).ok()?;
+    contents
+        .lines()
+        .rev()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.starts_with('#') {
+                return None;
+            }
+            let (name, value) = line.split_once('=')?;
+            (name.trim() == key).then(|| {
+                value
+                    .trim()
+                    .trim_matches('"')
+                    .trim_matches('\'')
+                    .to_string()
+            })
+        })
+        .next()
+}
+
+fn validate_env_identifier(value: &str, name: &str) -> Result<String, String> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.len() > 64
+        || value.starts_with('-')
+        || !value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.' | '@'))
+    {
+        return Err(format!("{name} 配置不适合用于桌面外壳的固定数据库事务"));
+    }
+    Ok(value.to_string())
+}
+
+fn validate_backtest_run_id(run_id: i64) -> Result<i64, String> {
+    if (1..=i32::MAX as i64).contains(&run_id) {
+        Ok(run_id)
+    } else {
+        Err("回测记录编号无效".to_string())
+    }
+}
+
+fn build_delete_backtest_sql(run_id: i64, admin_user: &str) -> Result<String, String> {
+    let run_id = validate_backtest_run_id(run_id)?;
+    let admin_user = validate_env_identifier(admin_user, "ADMIN_USER")?;
+    let owner = format!(
+        "SELECT id, username FROM qd_users WHERE username = '{}' ORDER BY id LIMIT 1",
+        admin_user
+    );
+    let owned = format!(
+        "SELECT r.id, r.user_id FROM qd_backtest_runs r JOIN owner o ON o.id = r.user_id WHERE r.id = {run_id}"
+    );
+    Ok(format!(
+        "BEGIN;\n\
+         WITH owner AS ({owner}), owned AS ({owned}) \
+         DELETE FROM qd_backtest_ai_reviews a USING owned o \
+         WHERE a.user_id = o.user_id AND (a.run_id = o.id OR a.comparison_run_id = o.id);\n\
+         WITH owner AS ({owner}), owned AS ({owned}) \
+         DELETE FROM qd_backtest_trades t USING owned o WHERE t.run_id = o.id;\n\
+         WITH owner AS ({owner}), owned AS ({owned}) \
+         DELETE FROM qd_backtest_equity_points e USING owned o WHERE e.run_id = o.id;\n\
+         WITH owner AS ({owner}), owned AS ({owned}), deleted AS (\
+           DELETE FROM qd_backtest_runs r USING owned o \
+           WHERE r.id = o.id AND r.user_id = o.user_id RETURNING r.id\
+         ) SELECT COUNT(*)::int FROM deleted;\n\
+         COMMIT;"
+    ))
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -746,6 +877,10 @@ impl AppState {
             }
             Err(error) => Err(self.fail(error)),
         }
+    }
+
+    pub async fn delete_backtest_run(&self, run_id: i64) -> Result<bool, String> {
+        self.manager.delete_backtest_run(run_id).await
     }
 
     async fn wait_until_ready(&self, timeout_secs: u64) -> Result<AppStatus, String> {
@@ -1217,5 +1352,27 @@ mod tests {
             select_project_dir(Some(PathBuf::new())),
             PathBuf::from(DEFAULT_PROJECT_DIR)
         );
+    }
+
+    #[test]
+    fn backtest_delete_sql_is_single_owner_and_transactional() {
+        let sql = build_delete_backtest_sql(27, "quantdinger").expect("valid deletion sql");
+        assert!(sql.starts_with("BEGIN;\n"));
+        assert!(sql.ends_with("COMMIT;"));
+        assert!(sql.contains("WHERE username = 'quantdinger'"));
+        assert!(sql.contains("WHERE r.id = 27"));
+        assert!(sql.contains("DELETE FROM qd_backtest_ai_reviews"));
+        assert!(sql.contains("DELETE FROM qd_backtest_trades"));
+        assert!(sql.contains("DELETE FROM qd_backtest_equity_points"));
+        assert!(sql.contains("DELETE FROM qd_backtest_runs"));
+        assert!(sql.contains("r.user_id = o.user_id RETURNING r.id"));
+    }
+
+    #[test]
+    fn backtest_delete_rejects_invalid_identifiers_and_run_ids() {
+        assert!(build_delete_backtest_sql(0, "quantdinger").is_err());
+        assert!(build_delete_backtest_sql(i32::MAX as i64 + 1, "quantdinger").is_err());
+        assert!(build_delete_backtest_sql(7, "quantdinger' OR 1=1 --").is_err());
+        assert!(validate_env_identifier("-U", "POSTGRES_USER").is_err());
     }
 }

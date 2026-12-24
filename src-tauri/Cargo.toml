@@ -1,6 +1,6 @@
 [package]
 name = "quantdinger-desktop"
-version = "0.2.0"
+version = "0.3.0"
 description = "QuantDinger Windows desktop launcher and WebView2 shell"
 authors = ["QuantDinger Desktop"]
 edition = "2021"

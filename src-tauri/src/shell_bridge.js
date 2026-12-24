@@ -24,11 +24,20 @@
     const STYLE_ID = 'qd-desktop-shell-style'
     const TITLEBAR_ID = 'qd-desktop-titlebar'
     const MENU_ID = 'qd-desktop-shell-menu'
+    const RUN_DELETE_LAYER_ID = 'qd-run-delete-layer'
+    const RUN_DELETE_DIALOG_ID = 'qd-run-delete-dialog'
+    const RUN_DELETE_TOAST_ID = 'qd-run-delete-toast'
     const THEME_CACHE_KEY = '__qd_shell_theme_cache'
     let lastTheme = ''
     let observedWrapper = null
     let observedBody = false
     const multiTabSyncStates = new WeakMap()
+    const runDeleteButtons = new Map()
+    const observedRunDrawers = new WeakSet()
+    let pendingRunDeleteId = null
+    let runDeleteSyncTimer = 0
+    let runDeleteRequestTimer = 0
+    let runDeleteToastTimer = 0
 
     try {
       const cached = localStorage.getItem(THEME_CACHE_KEY)
@@ -172,12 +181,22 @@
           outline: 2px solid #347bf1;
           outline-offset: -2px;
         }
+        html,
+        body {
+          width: 100% !important;
+          height: 100% !important;
+          max-height: 100% !important;
+          overflow: hidden !important;
+          overscroll-behavior: none !important;
+        }
         body {
           box-sizing: border-box !important;
-          min-height: 100vh !important;
+          min-height: 100% !important;
         }
         #app {
+          width: 100% !important;
           height: 100% !important;
+          overflow: hidden !important;
         }
         /* Keep scrolling functional while removing the outer page scrollbar
            gutter from the QuantDinger layout in both light and dark themes. */
@@ -211,8 +230,209 @@
           transform: translateY(32px) !important;
           transform-origin: top left !important;
         }
+        .basic-layout-wrapper > .ant-layout {
+          height: calc(100vh - 32px) !important;
+          min-height: 0 !important;
+        }
         .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item-selected {
           box-shadow: none !important;
+        }
+        /* Ant Design portals are attached to <body>, outside the translated
+           QuantDinger layout. Keep them below the native desktop titlebar. */
+        .ant-drawer {
+          top: 32px !important;
+          bottom: auto !important;
+          height: calc(100vh - 32px) !important;
+        }
+        .ant-message {
+          top: 48px !important;
+        }
+        /* The strategy editor's right border only duplicates the page edge
+           and reads as a mismatched vertical seam on white backgrounds. */
+        .strategy-ide-shell .code-section {
+          border-right: none !important;
+        }
+        #${RUN_DELETE_LAYER_ID} {
+          position: fixed;
+          inset: 32px 0 0;
+          z-index: 1002;
+          display: none;
+          pointer-events: none;
+        }
+        #${RUN_DELETE_LAYER_ID} .qd-run-delete-button {
+          position: fixed;
+          display: grid;
+          place-items: center;
+          width: 24px;
+          height: 24px;
+          padding: 0;
+          color: #8b95a5;
+          cursor: pointer;
+          pointer-events: auto;
+          border: 0;
+          border-radius: 7px;
+          background: transparent;
+          opacity: .62;
+          transition: color .14s ease, background .14s ease, opacity .14s ease;
+        }
+        #${RUN_DELETE_LAYER_ID} .qd-run-delete-button:hover,
+        #${RUN_DELETE_LAYER_ID} .qd-run-delete-button:focus-visible {
+          color: #d9364a;
+          background: #fff0f2;
+          opacity: 1;
+          outline: none;
+        }
+        #${RUN_DELETE_LAYER_ID} .qd-run-delete-button svg {
+          display: block;
+          width: 12px;
+          height: 12px;
+          fill: none;
+          stroke: currentColor;
+          stroke-width: 1.7;
+          stroke-linecap: round;
+        }
+        html[data-qd-shell-theme="dark"] #${RUN_DELETE_LAYER_ID} .qd-run-delete-button {
+          color: #8f9aac;
+        }
+        html[data-qd-shell-theme="dark"] #${RUN_DELETE_LAYER_ID} .qd-run-delete-button:hover,
+        html[data-qd-shell-theme="dark"] #${RUN_DELETE_LAYER_ID} .qd-run-delete-button:focus-visible {
+          color: #ff7b88;
+          background: rgba(217, 54, 74, .16);
+        }
+        .backtest-history-drawer .run-card__top {
+          padding-right: 26px !important;
+        }
+        #${RUN_DELETE_DIALOG_ID} {
+          position: fixed;
+          inset: 32px 0 0;
+          z-index: 2147483500;
+          display: grid;
+          place-items: center;
+          padding: 20px;
+          background: rgba(15, 23, 42, .34);
+          backdrop-filter: blur(3px);
+        }
+        #${RUN_DELETE_DIALOG_ID}[hidden] {
+          display: none;
+        }
+        #${RUN_DELETE_DIALOG_ID} .qd-run-delete-dialog-card {
+          width: min(430px, calc(100vw - 40px));
+          padding: 22px;
+          color: #1d2939;
+          font-family: "Segoe UI Variable", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+          border: 1px solid #dfe4ec;
+          border-radius: 16px;
+          background: #fff;
+          box-shadow: 0 24px 68px rgba(15, 23, 42, .26);
+        }
+        #${RUN_DELETE_DIALOG_ID} .qd-run-delete-dialog-icon {
+          display: grid;
+          place-items: center;
+          width: 38px;
+          height: 38px;
+          margin-bottom: 14px;
+          color: #d9364a;
+          font-size: 20px;
+          font-weight: 750;
+          border-radius: 11px;
+          background: #fff0f2;
+        }
+        #${RUN_DELETE_DIALOG_ID} h3 {
+          margin: 0 0 8px;
+          color: #182230;
+          font-size: 17px;
+          font-weight: 680;
+        }
+        #${RUN_DELETE_DIALOG_ID} p {
+          margin: 0;
+          color: #667085;
+          font-size: 13px;
+          line-height: 1.65;
+        }
+        #${RUN_DELETE_DIALOG_ID} .qd-run-delete-error {
+          margin-top: 12px;
+          padding: 9px 11px;
+          color: #b4233b;
+          border: 1px solid #f3b8c3;
+          border-radius: 9px;
+          background: #fff3f5;
+          word-break: break-word;
+        }
+        #${RUN_DELETE_DIALOG_ID} .qd-run-delete-actions {
+          display: flex;
+          justify-content: flex-end;
+          gap: 9px;
+          margin-top: 20px;
+        }
+        #${RUN_DELETE_DIALOG_ID} button {
+          min-width: 82px;
+          height: 36px;
+          padding: 0 15px;
+          font: 600 13px/1 "Segoe UI Variable", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+          cursor: pointer;
+          border: 1px solid #d5dbe5;
+          border-radius: 9px;
+          background: #fff;
+        }
+        #${RUN_DELETE_DIALOG_ID} button:hover:not(:disabled) {
+          border-color: #aeb9ca;
+          background: #f7f9fc;
+        }
+        #${RUN_DELETE_DIALOG_ID} button.qd-run-delete-confirm {
+          color: #fff;
+          border-color: #d9364a;
+          background: #d9364a;
+        }
+        #${RUN_DELETE_DIALOG_ID} button.qd-run-delete-confirm:hover:not(:disabled) {
+          border-color: #bd2d40;
+          background: #bd2d40;
+        }
+        #${RUN_DELETE_DIALOG_ID} button:disabled {
+          cursor: wait;
+          opacity: .58;
+        }
+        html[data-qd-shell-theme="dark"] #${RUN_DELETE_DIALOG_ID} .qd-run-delete-dialog-card {
+          color: #e5e7eb;
+          border-color: #394354;
+          background: #202632;
+          box-shadow: 0 24px 68px rgba(0, 0, 0, .54);
+        }
+        html[data-qd-shell-theme="dark"] #${RUN_DELETE_DIALOG_ID} h3 {
+          color: #f3f5f8;
+        }
+        html[data-qd-shell-theme="dark"] #${RUN_DELETE_DIALOG_ID} p {
+          color: #aab4c4;
+        }
+        html[data-qd-shell-theme="dark"] #${RUN_DELETE_DIALOG_ID} .qd-run-delete-dialog-icon {
+          background: rgba(217, 54, 74, .17);
+        }
+        html[data-qd-shell-theme="dark"] #${RUN_DELETE_DIALOG_ID} button {
+          color: #e5e7eb;
+          border-color: #49556a;
+          background: #2a3241;
+        }
+        #${RUN_DELETE_TOAST_ID} {
+          position: fixed;
+          top: 48px;
+          right: 24px;
+          z-index: 2147483400;
+          max-width: min(420px, calc(100vw - 48px));
+          padding: 11px 15px;
+          color: #145c46;
+          font: 600 13px/1.45 "Segoe UI Variable", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+          pointer-events: none;
+          border: 1px solid #b7e2d3;
+          border-radius: 11px;
+          background: #edf9f4;
+          box-shadow: 0 12px 36px rgba(15, 23, 42, .14);
+        }
+        #${RUN_DELETE_TOAST_ID}[hidden] {
+          display: none;
+        }
+        html[data-qd-shell-theme="dark"] #${RUN_DELETE_TOAST_ID} {
+          color: #a9f0d6;
+          border-color: #2e6657;
+          background: #17362f;
         }
         #${MENU_ID} {
           position: fixed;
@@ -488,6 +708,257 @@
       setTimeout(() => keepMultiTabSwitchSynced(target, next), 80)
     }, true)
 
+    function ensureRunDeleteLayer() {
+      let layer = document.getElementById(RUN_DELETE_LAYER_ID)
+      if (!layer && document.body) {
+        layer = document.createElement('div')
+        layer.id = RUN_DELETE_LAYER_ID
+        layer.setAttribute('aria-hidden', 'true')
+        document.body.appendChild(layer)
+      }
+      return layer
+    }
+
+    function ensureRunDeleteDialog() {
+      let dialog = document.getElementById(RUN_DELETE_DIALOG_ID)
+      if (dialog || !document.body) return dialog
+      dialog = document.createElement('div')
+      dialog.id = RUN_DELETE_DIALOG_ID
+      dialog.hidden = true
+      dialog.setAttribute('role', 'dialog')
+      dialog.setAttribute('aria-modal', 'true')
+      dialog.setAttribute('aria-labelledby', 'qd-run-delete-title')
+      dialog.innerHTML = `
+        <section class="qd-run-delete-dialog-card">
+          <div class="qd-run-delete-dialog-icon" aria-hidden="true">!</div>
+          <h3 id="qd-run-delete-title">删除回测记录？</h3>
+          <p id="qd-run-delete-copy"></p>
+          <p class="qd-run-delete-error" role="alert" hidden></p>
+          <div class="qd-run-delete-actions">
+            <button class="qd-run-delete-cancel" type="button">取消</button>
+            <button class="qd-run-delete-confirm" type="button">删除记录</button>
+          </div>
+        </section>
+      `
+      dialog.querySelector('.qd-run-delete-cancel').addEventListener('click', () => {
+        closeRunDeleteDialog()
+      })
+      dialog.querySelector('.qd-run-delete-confirm').addEventListener('click', () => {
+        confirmRunDelete()
+      })
+      dialog.addEventListener('pointerdown', event => {
+        if (event.target === dialog && dialog.dataset.busy !== '1') closeRunDeleteDialog()
+      })
+      document.body.appendChild(dialog)
+      return dialog
+    }
+
+    function ensureRunDeleteToast() {
+      let toast = document.getElementById(RUN_DELETE_TOAST_ID)
+      if (!toast && document.body) {
+        toast = document.createElement('div')
+        toast.id = RUN_DELETE_TOAST_ID
+        toast.hidden = true
+        toast.setAttribute('role', 'status')
+        document.body.appendChild(toast)
+      }
+      return toast
+    }
+
+    function setRunDeleteBusy(busy) {
+      const dialog = document.getElementById(RUN_DELETE_DIALOG_ID)
+      if (!dialog) return
+      dialog.dataset.busy = busy ? '1' : '0'
+      const cancel = dialog.querySelector('.qd-run-delete-cancel')
+      const confirm = dialog.querySelector('.qd-run-delete-confirm')
+      if (cancel) cancel.disabled = busy
+      if (confirm) {
+        confirm.disabled = busy
+        confirm.textContent = busy ? '正在删除…' : '删除记录'
+      }
+    }
+
+    function openRunDeleteDialog(runId) {
+      if (!Number.isSafeInteger(runId) || runId < 1 || runId > 2147483647) return
+      const dialog = ensureRunDeleteDialog()
+      if (!dialog) return
+      pendingRunDeleteId = runId
+      dialog.querySelector('#qd-run-delete-title').textContent = `删除回测记录 #${runId}？`
+      dialog.querySelector('#qd-run-delete-copy').textContent =
+        '删除后将同时移除这条记录的权益曲线、成交明细和 AI 复盘，且无法恢复。策略源码和其他回测记录不会受到影响。'
+      const error = dialog.querySelector('.qd-run-delete-error')
+      error.hidden = true
+      error.textContent = ''
+      setRunDeleteBusy(false)
+      dialog.hidden = false
+      requestAnimationFrame(() => dialog.querySelector('.qd-run-delete-cancel')?.focus())
+    }
+
+    function closeRunDeleteDialog(force) {
+      const dialog = document.getElementById(RUN_DELETE_DIALOG_ID)
+      if (!dialog || (dialog.dataset.busy === '1' && !force)) return
+      pendingRunDeleteId = null
+      clearTimeout(runDeleteRequestTimer)
+      runDeleteRequestTimer = 0
+      dialog.hidden = true
+      setRunDeleteBusy(false)
+    }
+
+    function showRunDeleteToast(message) {
+      const toast = ensureRunDeleteToast()
+      if (!toast) return
+      toast.textContent = message
+      toast.hidden = false
+      clearTimeout(runDeleteToastTimer)
+      runDeleteToastTimer = window.setTimeout(() => {
+        toast.hidden = true
+      }, 3400)
+    }
+
+    function confirmRunDelete() {
+      if (pendingRunDeleteId === null) return
+      const dialog = document.getElementById(RUN_DELETE_DIALOG_ID)
+      const error = dialog?.querySelector('.qd-run-delete-error')
+      if (error) {
+        error.hidden = true
+        error.textContent = ''
+      }
+      setRunDeleteBusy(true)
+      const runId = pendingRunDeleteId
+      if (!sendDesktopMessage('backtest_delete', { runId })) {
+        setRunDeleteBusy(false)
+        if (error) {
+          error.textContent = '桌面桥接不可用，未执行删除。'
+          error.hidden = false
+        }
+        return
+      }
+      clearTimeout(runDeleteRequestTimer)
+      runDeleteRequestTimer = window.setTimeout(() => {
+        if (pendingRunDeleteId !== runId) return
+        setRunDeleteBusy(false)
+        if (error) {
+          error.textContent = '删除请求超时，请稍后刷新历史并确认记录是否仍然存在。'
+          error.hidden = false
+        }
+      }, 35000)
+    }
+
+    function refreshBacktestHistoryDrawer() {
+      const drawer = document.querySelector('.backtest-history-drawer.ant-drawer-open')
+      if (!drawer) return false
+      const buttons = [...drawer.querySelectorAll('.drawer-history-toolbar button')]
+      const refresh = buttons.find(button => String(button.innerText || '').includes('刷新历史'))
+      if (!refresh || refresh.disabled) return false
+      refresh.click()
+      return true
+    }
+
+    function handleBacktestDeleteResult(event) {
+      const detail = event?.detail
+      if (!detail || detail.runId !== pendingRunDeleteId) return
+      clearTimeout(runDeleteRequestTimer)
+      runDeleteRequestTimer = 0
+      if (!detail.ok) {
+        setRunDeleteBusy(false)
+        const error = document.getElementById(RUN_DELETE_DIALOG_ID)?.querySelector('.qd-run-delete-error')
+        if (error) {
+          error.textContent = String(detail.message || '删除回测记录失败')
+          error.hidden = false
+        }
+        return
+      }
+      const message = String(detail.message || `回测记录 #${detail.runId} 已删除`)
+      closeRunDeleteDialog(true)
+      showRunDeleteToast(message)
+      if (!refreshBacktestHistoryDrawer()) {
+        setTimeout(refreshBacktestHistoryDrawer, 260)
+      }
+      scheduleRunDeleteSync(0)
+      setTimeout(() => scheduleRunDeleteSync(0), 650)
+    }
+
+    window.addEventListener('__qd-backtest-delete-result', handleBacktestDeleteResult)
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') closeRunDeleteDialog()
+    }, true)
+
+    function runIdFromCard(card) {
+      const badge = card.querySelector('.run-card__top em')?.textContent || ''
+      const match = badge.match(/#\s*(\d+)/)
+      if (!match) return 0
+      const runId = Number(match[1])
+      return Number.isSafeInteger(runId) && runId > 0 && runId <= 2147483647 ? runId : 0
+    }
+
+    function observeRunDeleteDrawer(drawer) {
+      if (!drawer || observedRunDrawers.has(drawer)) return
+      observedRunDrawers.add(drawer)
+      new MutationObserver(() => {
+        scheduleRunDeleteSync(0)
+        ;[120, 280].forEach(delay => setTimeout(() => scheduleRunDeleteSync(0), delay))
+      }).observe(drawer, { attributes: true, attributeFilter: ['class'] })
+    }
+
+    function syncRunDeleteButtons() {
+      runDeleteSyncTimer = 0
+      const layer = ensureRunDeleteLayer()
+      if (!layer) return
+      const drawers = [...document.querySelectorAll('.backtest-history-drawer')]
+      drawers.forEach(observeRunDeleteDrawer)
+      const drawer = drawers.find(item => item.classList.contains('ant-drawer-open'))
+      const list = drawer?.querySelector('.drawer-run-list')
+      if (!list) {
+        layer.style.display = 'none'
+        runDeleteButtons.forEach(button => button.remove())
+        runDeleteButtons.clear()
+        return
+      }
+      const cards = [...list.querySelectorAll('.run-card')]
+      const activeIds = new Set()
+      for (const card of cards) {
+        const runId = runIdFromCard(card)
+        if (!runId) continue
+        activeIds.add(runId)
+        let button = runDeleteButtons.get(runId)
+        if (!button) {
+          button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'qd-run-delete-button'
+          button.dataset.qdRunId = String(runId)
+          button.title = `删除回测记录 #${runId}`
+          button.setAttribute('aria-label', `删除回测记录 #${runId}`)
+          button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 3.2l9.6 9.6M12.8 3.2l-9.6 9.6"></path></svg>`
+          button.addEventListener('click', event => {
+            event.preventDefault()
+            event.stopPropagation()
+            openRunDeleteDialog(Number(button.dataset.qdRunId))
+          })
+          layer.appendChild(button)
+          runDeleteButtons.set(runId, button)
+        }
+        const rect = card.getBoundingClientRect()
+        const visible = rect.width > 1 && rect.bottom > 32 && rect.top < innerHeight
+        button.style.display = visible ? 'grid' : 'none'
+        button.style.top = `${Math.round(rect.top + 8)}px`
+        button.style.left = `${Math.round(rect.right - 34)}px`
+      }
+      for (const [runId, button] of [...runDeleteButtons.entries()]) {
+        if (activeIds.has(runId)) continue
+        button.remove()
+        runDeleteButtons.delete(runId)
+      }
+      layer.style.display = activeIds.size ? 'block' : 'none'
+    }
+
+    function scheduleRunDeleteSync(delay) {
+      clearTimeout(runDeleteSyncTimer)
+      runDeleteSyncTimer = window.setTimeout(syncRunDeleteButtons, delay || 0)
+    }
+
+    document.addEventListener('scroll', () => scheduleRunDeleteSync(16), true)
+    window.addEventListener('resize', () => scheduleRunDeleteSync(16))
+
     function start() {
       ensureTitlebar()
       ensureMenu()
@@ -495,38 +966,51 @@
       reportTheme()
       observeThemeSources()
       syncAllMultiTabSwitches()
+      scheduleRunDeleteSync(0)
       let framePending = false
       let pendingSwitchSync = false
+      let pendingBacktestSync = false
       new MutationObserver(mutations => {
         const needsShell = !document.getElementById(TITLEBAR_ID)
           || !document.getElementById(MENU_ID)
         const needsWrapper = !observedWrapper
         let needsSwitchSync = false
+        let needsBacktestSync = false
         if (!needsShell && !needsWrapper) {
           search: for (const mutation of mutations) {
             for (const node of mutation.addedNodes) {
               if (node.nodeType !== 1) continue
-              if (node.matches?.('.ant-switch') || node.querySelector?.('.ant-switch')) {
+              if (!needsSwitchSync
+                && (node.matches?.('.ant-switch') || node.querySelector?.('.ant-switch'))) {
                 needsSwitchSync = true
-                break search
               }
+              if (!needsBacktestSync
+                && (node.matches?.('.run-card, .backtest-history-drawer')
+                  || node.querySelector?.('.run-card, .backtest-history-drawer'))) {
+                needsBacktestSync = true
+              }
+              if (needsSwitchSync && needsBacktestSync) break search
             }
           }
         }
-        if (!needsShell && !needsWrapper && !needsSwitchSync) return
+        if (!needsShell && !needsWrapper && !needsSwitchSync && !needsBacktestSync) return
         pendingSwitchSync = pendingSwitchSync || needsSwitchSync
+        pendingBacktestSync = pendingBacktestSync || needsBacktestSync
         if (framePending) return
         framePending = true
         requestAnimationFrame(() => {
           framePending = false
           const shouldSyncSwitches = pendingSwitchSync
             || !document.querySelector('.basic-layout-wrapper')
+          const shouldSyncBacktest = pendingBacktestSync
           pendingSwitchSync = false
+          pendingBacktestSync = false
           ensureTitlebar()
           ensureMenu()
           observeThemeSources()
           reportTheme()
           if (shouldSyncSwitches) syncAllMultiTabSwitches()
+          if (shouldSyncBacktest) scheduleRunDeleteSync(0)
         })
       }).observe(document.documentElement, { childList: true, subtree: true })
     }

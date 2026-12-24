@@ -48,7 +48,7 @@ pub fn install(
                     return Ok(());
                 }
                 let message = webview2_com::take_pwstr(message_ptr);
-                handle_message(&app_for_messages, &message, &logger_for_messages);
+                handle_message(&app_for_messages, &message, &source, &logger_for_messages);
                 Ok(())
             }));
             let mut token = 0_i64;
@@ -74,7 +74,7 @@ pub fn install(
             match result {
                 Ok(()) => logger_for_install.write(
                     "INFO",
-                    "WebView2 桌面外壳桥接已安装：只接受主题、标题栏控制和退出的固定动作白名单",
+                    "WebView2 桌面外壳桥接已安装：只接受主题、标题栏、退出与单条回测记录删除的固定动作白名单",
                 ),
                 Err(error) => logger_for_install.write(
                     "ERROR",
@@ -99,7 +99,17 @@ fn trusted_source(source: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn handle_message(app: &tauri::AppHandle, message: &str, logger: &crate::service::AppLogger) {
+fn is_remote_quantdinger_source(source: &str) -> bool {
+    source.starts_with("http://127.0.0.1:8888/") || source.starts_with("http://localhost:8888/")
+}
+
+#[cfg(windows)]
+fn handle_message(
+    app: &tauri::AppHandle,
+    message: &str,
+    source: &str,
+    logger: &crate::service::AppLogger,
+) {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(message) else {
         return;
     };
@@ -133,6 +143,58 @@ fn handle_message(app: &tauri::AppHandle, message: &str, logger: &crate::service
             app.exit(0);
         }
         "exit_stop" => crate::dispatch_stop_and_exit(app),
+        "backtest_delete" => {
+            if !is_remote_quantdinger_source(source) {
+                logger.write("WARN", "拒绝来自非 QuantDinger 页面的回测记录删除动作");
+                return;
+            }
+            let Some(run_id) = value.get("runId").and_then(|item| item.as_i64()) else {
+                logger.write("WARN", "忽略缺少有效记录编号的回测删除动作");
+                return;
+            };
+            if !(1..=i32::MAX as i64).contains(&run_id) {
+                logger.write("WARN", "忽略超出范围的回测记录编号");
+                return;
+            }
+            let app_for_delete = app.clone();
+            let logger_for_delete = logger.clone();
+            tauri::async_runtime::spawn(async move {
+                let result = app_for_delete
+                    .state::<crate::AppState>()
+                    .delete_backtest_run(run_id)
+                    .await;
+                let payload = match result {
+                    Ok(deleted) => serde_json::json!({
+                        "runId": run_id,
+                        "ok": true,
+                        "deleted": deleted,
+                        "message": if deleted {
+                            format!("回测记录 #{run_id} 已删除")
+                        } else {
+                            format!("回测记录 #{run_id} 已不存在")
+                        }
+                    }),
+                    Err(error) => {
+                        logger_for_delete
+                            .write("ERROR", &format!("删除回测记录 #{run_id} 失败：{error}"));
+                        serde_json::json!({
+                            "runId": run_id,
+                            "ok": false,
+                            "deleted": false,
+                            "message": error
+                        })
+                    }
+                };
+                if let Ok(detail) = serde_json::to_string(&payload) {
+                    let script = format!(
+                        "window.dispatchEvent(new CustomEvent('__qd-backtest-delete-result',{{detail:{detail}}}));"
+                    );
+                    if let Some(window) = app_for_delete.get_webview_window("main") {
+                        let _ = window.eval(script);
+                    }
+                }
+            });
+        }
         "drag" => {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.start_dragging();
@@ -193,5 +255,14 @@ mod tests {
     fn multi_tab_fix_matches_the_shipped_chinese_label() {
         assert!(REMOTE_SHELL.contains("多页签模式"));
         assert!(REMOTE_SHELL.contains("keepMultiTabSwitchSynced"));
+    }
+
+    #[test]
+    fn remote_shell_contains_confirmable_backtest_cleanup_and_layout_fixes() {
+        assert!(REMOTE_SHELL.contains("backtest_delete"));
+        assert!(REMOTE_SHELL.contains("__qd-backtest-delete-result"));
+        assert!(REMOTE_SHELL.contains("height: calc(100vh - 32px) !important"));
+        assert!(REMOTE_SHELL.contains("top: 48px !important"));
+        assert!(REMOTE_SHELL.contains("border-right: none !important"));
     }
 }
